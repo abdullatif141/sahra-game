@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>سهرة — حروف</title>
+  <style>
+    :root{
+      --bg:#0b0f17; --card:#131b2b; --gold:#eab308; --gold-soft:#fde047;
+      --blue:#1d4ed8; --text:#f8fafc; --muted:#94a3b8; --ok:#16a34a; --danger:#dc2626;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+    header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 18px;background:#0f1624;border-bottom:1px solid #1e293b}
+    .brand{font-weight:800;font-size:20px;color:var(--gold)}
+    .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+    select,button{background:var(--card);color:var(--text);border:1px solid #334155;border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
+    button.gold{background:var(--gold);color:#0b0f17;border-color:var(--gold);font-weight:700}
+    button.ok{background:var(--ok);border-color:var(--ok)}
+    button.blue{background:var(--blue);border-color:var(--blue)}
+    .wrap{max-width:1050px;margin:18px auto;padding:0 14px;display:grid;grid-template-columns:1.15fr .85fr;gap:16px}
+    @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+    .card{background:var(--card);border:1px solid #1e293b;border-radius:16px;padding:16px}
+    .scores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+    .score{padding:12px;border-radius:12px;text-align:center;font-weight:700}
+    .score.gold{background:rgba(234,179,8,.14);border:1px solid rgba(234,179,8,.45);color:var(--gold-soft)}
+    .score.blue{background:rgba(29,78,216,.2);border:1px solid rgba(96,165,250,.45);color:#93c5fd}
+    .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+    .hex{aspect-ratio:1/1;border-radius:14px;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center;border:1px solid #334155;background:#182235;color:var(--text)}
+    .hex.gold{background:var(--gold);color:#0b0f17;border-color:var(--gold)}
+    .hex.blue{background:var(--blue);color:#fff;border-color:#60a5fa}
+    .q-box h2{margin:0 0 8px;font-size:18px;color:var(--gold-soft)}
+    .q-text{font-size:20px;line-height:1.6;margin:10px 0 14px}
+    .ans{display:none;padding:12px;border-radius:12px;background:#0b1320;border:1px dashed var(--gold);color:var(--gold-soft);font-weight:700;margin-bottom:12px}
+    .ans.show{display:block}
+    .hint{color:var(--muted);font-size:13px;margin-bottom:12px}
+    .status{margin-top:10px;font-size:13px;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">سهرة — حروف</div>
+    <div class="bar">
+      <select id="catSelect" aria-label="الفئة"></select>
+      <button id="newBoardBtn">لوحة جديدة</button>
+      <button id="resetScoresBtn">تصفير النقاط</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="card">
+      <div class="scores">
+        <div class="score gold">فريق الذهبي: <span id="goldScore">0</span></div>
+        <div class="score blue">فريق الكحلي: <span id="blueScore">0</span></div>
+      </div>
+      <div id="grid" class="grid"></div>
+      <div class="status" id="statusText">اختر حرفاً من اللوحة لفتح السؤال.</div>
+    </section>
+
+    <aside class="card q-box">
+      <h2 id="qMeta">بانتظار اختيار حرف</h2>
+      <div id="qText" class="q-text">اضغط على أي حرف في اللوحة لعرض السؤال.</div>
+      <div id="qHint" class="hint"></div>
+      <div id="ansBox" class="ans"></div>
+      <div class="bar">
+        <button id="toggleAnsBtn" class="gold">إظهار / إخفاء الإجابة</button>
+        <button id="winGoldBtn" class="gold">نقطة للذهبي</button>
+        <button id="winBlueBtn" class="blue">نقطة للكحلي</button>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const LETTERS = ['أ','ب','ت','ث','ج','ح','خ','د','ذ','ر','ز','س','ش','ص','ض','ط','ظ','ع','غ','ف','ق','ك','ل','م','ن'];
+    const STORAGE_KEY = 'sahra_letters_v1';
+    let bank = {};
+    let currentIdx = null;
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') || {
+      category: 'كورة',
+      gold: 0,
+      blue: 0,
+      cells: Array.from({ length: 25 }, (_, i) => ({ letter: LETTERS[i % LETTERS.length], owner: null }))
+    };
+
+    const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+
+    function getQuestionFor(cat, letter) {
+      const list = (bank[cat] || []).filter(item => item.letter === letter);
+      if (list.length) return list[Math.floor(Math.random() * list.length)];
+      const all = Object.values(bank).flat();
+      return all[Math.floor(Math.random() * all.length)] || { q: 'سؤال عام لحرف ' + letter, a: 'إجابة عامة' };
+    }
+
+    function renderGrid() {
+      const grid = document.getElementById('grid');
+      grid.innerHTML = '';
+      state.cells.forEach((cell, i) => {
+        const btn = document.createElement('button');
+        btn.className = 'hex' + (cell.owner ? ' ' + cell.owner : '');
+        btn.textContent = cell.letter;
+        btn.onclick = () => selectCell(i);
+        grid.appendChild(btn);
+      });
+      document.getElementById('goldScore').textContent = state.gold;
+      document.getElementById('blueScore').textContent = state.blue;
+      save();
+    }
+
+    function selectCell(i) {
+      currentIdx = i;
+      const cell = state.cells[i];
+      const item = getQuestionFor(state.category, cell.letter);
+      document.getElementById('qMeta').textContent = `الفئة: ${state.category} — الحرف: ${cell.letter}`;
+      document.getElementById('qText').textContent = item.q;
+      document.getElementById('qHint').textContent = `تلميح: الإجابة تبدأ بحرف (${item.a.trim()[0] || cell.letter})`;
+      const ans = document.getElementById('ansBox');
+      ans.textContent = 'الإجابة: ' + item.a;
+      ans.classList.remove('show');
+      document.getElementById('statusText').textContent = `تم فتح السؤال للخلية رقم ${i + 1}.`;
+    }
+
+    function setOwner(team) {
+      if (currentIdx === null) return;
+      state.cells[currentIdx].owner = team;
+      if (team === 'gold') state.gold += 1;
+      if (team === 'blue') state.blue += 1;
+      renderGrid();
+    }
+
+    async function init() {
+      try {
+        const res = await fetch('./questions.json', { cache: 'no-store' });
+        const data = await res.json();
+        bank = data.categories || {};
+      } catch {
+        bank = { 'معلومات عامة': [{ letter: 'ر', q: 'عاصمة السعودية؟', a: 'الرياض' }] };
+      }
+      const cats = Object.keys(bank);
+      const sel = document.getElementById('catSelect');
+      sel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+      if (!cats.includes(state.category)) state.category = cats[0] || 'معلومات عامة';
+      sel.value = state.category;
+
+      sel.onchange = () => { state.category = sel.value; save(); if (currentIdx !== null) selectCell(currentIdx); };
+      document.getElementById('toggleAnsBtn').onclick = () => document.getElementById('ansBox').classList.toggle('show');
+      document.getElementById('winGoldBtn').onclick = () => setOwner('gold');
+      document.getElementById('winBlueBtn').onclick = () => setOwner('blue');
+      document.getElementById('newBoardBtn').onclick = () => {
+        if (!confirm('تأكيد فتح لوحة جديدة؟')) return;
+        const pool = [...LETTERS].sort(() => Math.random() - 0.5);
+        state.cells = pool.map(letter => ({ letter, owner: null }));
+        currentIdx = null;
+        renderGrid();
+      };
+      document.getElementById('resetScoresBtn').onclick = () => {
+        if (!confirm('تصفير النقاط واللوحة؟')) return;
+        state.gold = 0; state.blue = 0;
+        state.cells.forEach(c => c.owner = null);
+        currentIdx = null;
+        renderGrid();
+      };
+
+      window.addEventListener('beforeunload', (e) => {
+        if (state.gold > 0 || state.blue > 0) { e.preventDefault(); e.returnValue = ''; }
+      });
+
+      renderGrid();
+    }
+    init();
+  </script>
+</body>
+</html>
